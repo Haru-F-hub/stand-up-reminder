@@ -5,7 +5,7 @@ body { margin:0; background:var(--cream); color:var(--ink); font-family:"Noto Sa
 button,select { font:inherit; } button { cursor:pointer; }
 .app-shell { width:min(1120px,calc(100% - 40px)); margin:auto; padding:28px 0 54px; }
 .topbar { display:flex; align-items:center; justify-content:space-between; padding-bottom:30px; }
-.brand { color:var(--ink); text-decoration:none; font-weight:700; font-size:19px; display:flex; align-items:center; gap:9px; }.brand-mark { display:grid; place-items:center; width:25px; height:25px; background:var(--green); color:#fff; font:500 19px "DM Mono"; }
+.brand { color:var(--ink); text-decoration:none; font-weight:700; font-size:19px; display:flex; align-items:center; gap:9px; }.brand-mark { display:block; flex:0 0 auto; width:25px; height:25px; }
 .topbar-actions { display:flex; align-items:center; gap:12px; }.quiet-status { font-size:13px; color:var(--muted); }.icon-button { width:32px; height:32px; border:1px solid var(--line); background:var(--paper); color:var(--green); font-size:21px; line-height:1; }
 .dashboard { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(280px,.8fr); border:1px solid var(--line); background:var(--paper); }
 .timer-panel { min-height:492px; padding:46px; border-right:1px solid var(--line); display:flex; align-items:center; flex-direction:column; }.eyebrow { margin:0; font:500 12px "DM Mono",monospace; letter-spacing:0; text-transform:uppercase; color:var(--green); }

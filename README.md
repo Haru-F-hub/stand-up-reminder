@@ -72,9 +72,12 @@ npx serve .
 
 ```
 .
-├── index.html   # 页面结构
-├── styles.css   # 样式与主题
-└── app.js       # 计时、提醒与饮水记录逻辑
+├── index.html           # 页面结构
+├── styles.css           # 样式与主题
+├── app.js               # 计时、提醒与饮水记录逻辑
+├── logo.svg             # 站点 Logo（矢量，放大不糊）
+├── favicon-32.png       # 浏览器标签页图标
+└── apple-touch-icon.png # 添加到手机主屏时的图标
 ```
 
 项目没有构建步骤，也没有第三方运行时依赖，修改文件后刷新浏览器即可看到效果。

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="logoTitle">
+  <title id="logoTitle">起身一下</title>
+  <rect width="64" height="64" rx="8" fill="#1e6757" />
+  <line x1="14" y1="53" x2="50" y2="53" stroke="#9ed0bd" stroke-width="5" stroke-linecap="round" />
+  <circle cx="32" cy="14.5" r="6.5" fill="#e89155" />
+  <g stroke="#f7f7f3" stroke-width="5.5" stroke-linecap="round" fill="none">
+    <line x1="32" y1="24.5" x2="32" y2="37" />
+    <line x1="32" y1="25.5" x2="23" y2="21.5" />
+    <line x1="32" y1="25.5" x2="41" y2="21.5" />
+    <line x1="32" y1="37" x2="25" y2="50" />
+    <line x1="32" y1="37" x2="39" y2="50" />
+  </g>
+</svg>
