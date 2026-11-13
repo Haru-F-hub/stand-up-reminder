@@ -1,4 +1,4 @@
-const state = { mode: 'idle', remaining: 45 * 60, duration: 45 * 60, completed: 0, goal: 6, snoozes: 1, interval: null, endAt: null, waterMl: 0, waterDate: null, waterReminderEnabled: true, waterReminderMinutes: 60, nextWaterReminderAt: null };
+const state = { mode: 'idle', remaining: 45 * 60, duration: 45 * 60, completed: 0, goal: 6, snoozes: 1, interval: null, endAt: null, waterMl: 0, waterDate: null, waterReminderEnabled: true, waterReminderMinutes: 60, nextWaterReminderAt: null, waterReminderPending: false };
 const activities = [
   ['01', '走到窗边，看向远处', '让眼睛和颈部一起离开屏幕', '60 秒'],
   ['02', '肩膀绕环 10 次', '放松肩颈，动作缓慢即可', '45 秒'],
@@ -43,7 +43,7 @@ function beginTimer() { state.mode = 'working'; state.endAt = Date.now() + state
 function pauseTimer() { state.remaining = Math.max(0, Math.ceil((state.endAt - Date.now()) / 1000)); clearInterval(state.interval); state.endAt = null; state.mode = 'paused'; $('mainTimerButton').textContent = '继续'; $('sessionLabel').textContent = '已暂停'; updateDashboard(); persistTimer(); }
 function chime() { if (!$('soundToggle').checked) return; const ctx = new AudioContext(); [0, .17].forEach((offset, i) => { const osc=ctx.createOscillator(), gain=ctx.createGain(); osc.frequency.value = i ? 660 : 523; gain.gain.setValueAtTime(.22,ctx.currentTime+offset); gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+offset+.35); osc.connect(gain).connect(ctx.destination); osc.start(ctx.currentTime+offset); osc.stop(ctx.currentTime+offset+.36); }); }
 function startBreak() { clearInterval(state.interval); localStorage.removeItem(timerStorageKey); state.mode = 'break'; state.endAt = null; state.remaining = Number($('breakDuration').value) * 60; const activity = activities[Math.floor(Math.random() * activities.length)]; $('breakTitle').textContent = activity[1]; $('breakInstruction').textContent = activity[2]; $('breakCountdown').textContent = fmt(state.remaining); $('breakDialog').showModal(); chime(); navigator.vibrate?.([180, 80, 180]); if (Notification.permission === 'granted') new Notification('该起来活动了', { body:`试试：${activity[1]}` }); state.interval = setInterval(() => { state.remaining--; $('breakCountdown').textContent = fmt(Math.max(0,state.remaining)); if (state.remaining <= 0) clearInterval(state.interval); }, 1000); }
-function completeBreak() { clearInterval(state.interval); $('breakDialog').close(); state.completed++; persistProgress(); resetTimer(); $('suggestionTitle').textContent = state.completed >= state.goal ? '今天的目标完成了' : '做得好，准备下一轮'; $('suggestionText').textContent = state.completed >= state.goal ? '保持轻松节奏，身体会记得这份照顾。' : '回到工作前，先喝一口水，再开始。'; updateDashboard(); }
+function completeBreak() { clearInterval(state.interval); $('breakDialog').close(); state.completed++; persistProgress(); resetTimer(); beginTimer(); $('suggestionTitle').textContent = state.completed >= state.goal ? '今天的目标完成了' : '做得好，准备下一轮'; $('suggestionText').textContent = state.completed >= state.goal ? '保持轻松节奏，身体会记得这份照顾。' : '回到工作前，先喝一口水，再开始。'; updateDashboard(); }
 function resetTimer() { clearInterval(state.interval); localStorage.removeItem(timerStorageKey); state.duration = Number($('workDuration').value) * 60; state.remaining = state.duration; state.endAt = null; state.mode = 'idle'; $('mainTimerButton').textContent = '开始这一轮'; $('sessionLabel').textContent = '本轮专注'; $('timerMessage').textContent = '距离下一次活动'; updateDashboard(); }
 function restoreTimer() {
   const saved = JSON.parse(localStorage.getItem(timerStorageKey) || 'null');
@@ -102,7 +102,8 @@ function drinkWater() {
   state.waterMl = Math.min(WATER_GOAL_ML, state.waterMl + WATER_CUP_ML);
   persistWater();
   updateWater();
-  if (state.waterMl >= WATER_GOAL_ML) { state.nextWaterReminderAt = null; persistWaterReminderSchedule(); hideWaterToast(); updateWaterReminderStatus(); }
+  if (state.waterReminderPending) hideWaterToast();
+  if (state.waterMl >= WATER_GOAL_ML) { state.waterReminderPending = false; state.nextWaterReminderAt = null; persistWaterReminderSchedule(); hideWaterToast(); updateWaterReminderStatus(); }
   else restartWaterReminderCountdown();
 }
 function undoDrink() {
@@ -117,6 +118,7 @@ function updateWaterReminderStatus() {
   const status = $('waterReminderStatus');
   if (!state.waterReminderEnabled) { status.textContent = '喝水提醒已关闭'; return; }
   if (state.waterMl >= WATER_GOAL_ML) { status.textContent = '今日已达标，喝水提醒暂停'; return; }
+  if (state.waterReminderPending) { status.textContent = '该喝水了，点一下提醒里的按钮'; return; }
   if (state.nextWaterReminderAt == null) { status.textContent = '下次喝水提醒准备中'; return; }
   if (state.nextWaterReminderAt <= Date.now() && $('breakDialog').open) { status.textContent = '休息结束后提醒喝水'; return; }
   status.textContent = `下次喝水提醒 ${fmt(Math.max(0, Math.ceil((state.nextWaterReminderAt - Date.now()) / 1000)))}`;
@@ -131,11 +133,13 @@ function loadWaterReminderSchedule() {
   state.nextWaterReminderAt = saved.date === new Date().toDateString() && Number.isFinite(nextAt) && nextAt > 0 ? nextAt : null;
 }
 function restartWaterReminderCountdown() {
+  state.waterReminderPending = false;
   state.nextWaterReminderAt = state.waterReminderEnabled && state.waterMl < WATER_GOAL_ML ? Date.now() + state.waterReminderMinutes * 60000 : null;
   persistWaterReminderSchedule();
   updateWaterReminderStatus();
 }
 function showWaterReminder() {
+  state.waterReminderPending = true;
   $('waterToast').hidden = false;
   const announcer = $('waterAnnouncer');
   announcer.textContent = '';
@@ -148,11 +152,10 @@ function hideWaterToast() { $('waterToast').hidden = true; $('waterAnnouncer').t
 function waterReminderTick() {
   ensureWaterDay();
   if (!state.waterReminderEnabled || state.waterMl >= WATER_GOAL_ML) { updateWaterReminderStatus(); return; }
+  if (state.waterReminderPending) { updateWaterReminderStatus(); return; }
   if (state.nextWaterReminderAt == null) { restartWaterReminderCountdown(); return; }
   if (Date.now() >= state.nextWaterReminderAt) {
     if ($('breakDialog').open) { updateWaterReminderStatus(); return; }
-    state.nextWaterReminderAt = Date.now() + state.waterReminderMinutes * 60000;
-    persistWaterReminderSchedule();
     showWaterReminder();
   }
   updateWaterReminderStatus();
@@ -168,7 +171,7 @@ $('snoozeButton').addEventListener('click', () => { if (state.snoozes <= 0) retu
 $('drinkButton').addEventListener('click', drinkWater);
 $('undoDrinkButton').addEventListener('click', undoDrink);
 $('toastDrinkButton').addEventListener('click', () => { drinkWater(); hideWaterToast(); });
-$('toastCloseButton').addEventListener('click', hideWaterToast);
+$('toastCloseButton').addEventListener('click', () => { hideWaterToast(); restartWaterReminderCountdown(); });
 $('waterReminderToggle').addEventListener('change', (e) => { state.waterReminderEnabled = e.target.checked; persistWaterSettings(); restartWaterReminderCountdown(); if (!state.waterReminderEnabled) hideWaterToast(); });
 $('waterReminderInterval').addEventListener('change', (e) => { state.waterReminderMinutes = Number(e.target.value); persistWaterSettings(); restartWaterReminderCountdown(); });
 loadProgress(); loadWater(); loadWaterSettings(); renderActivities(); updateDashboard(); updateWater(); restoreTimer();
