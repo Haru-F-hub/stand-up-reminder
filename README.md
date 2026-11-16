@@ -11,7 +11,7 @@
 - **每日目标**：记录今天起身活动的次数，带进度条与达标提示。
 - **饮水追踪**：以 200ml 一杯为单位记录饮水，目标 2L（10 杯），支持撤销一杯。
 - **喝水提醒**：按设定间隔（30–120 分钟）提醒喝水，可在提醒弹窗中一键记录。
-- **系统通知与提示音**：授权后可推送系统通知；提醒时播放简短提示音（可关闭）。
+- **系统通知与提示音**：授权后可推送系统通知；提醒时播放语音提示（可关闭），1 分钟内未处理会自动加大音量再提醒。
 - **自动保存**：计时状态、今日进度、喝水记录与提醒设置都会保存在浏览器本地，刷新或重新打开页面不会丢失。
 - **响应式布局**：手机与桌面浏览器均可使用。
 
@@ -75,6 +75,8 @@ npx serve .
 ├── index.html           # 页面结构
 ├── styles.css           # 样式与主题
 ├── app.js               # 计时、提醒与饮水记录逻辑
+├── notice.mp4           # 提示音原始视频（素材）
+├── notice.mp3           # 从 notice.mp4 提取的提示音
 ├── logo.svg             # 站点 Logo（矢量，放大不糊）
 ├── favicon-32.png       # 浏览器标签页图标
 └── apple-touch-icon.png # 添加到手机主屏时的图标
@@ -85,7 +87,7 @@ npx serve .
 ## 技术栈
 
 - 原生 HTML / CSS / JavaScript（无框架、无打包工具）
-- 浏览器 Web API：`localStorage`、`Notification`、`AudioContext`、`navigator.vibrate`
+- 浏览器 Web API：`localStorage`、`Notification`、`Audio`、`navigator.vibrate`
 
 ## 浏览器支持
 
