@@ -1,4 +1,4 @@
-const state = { mode: 'idle', remaining: 45 * 60, duration: 45 * 60, completed: 0, goal: 6, snoozes: 1, interval: null, endAt: null, waterMl: 0, waterDate: null, waterReminderEnabled: true, waterReminderMinutes: 60, nextWaterReminderAt: null, waterReminderPending: false };
+const state = { mode: 'idle', remaining: 45 * 60, duration: 45 * 60, completed: 0, goal: 6, snoozes: 1, interval: null, endAt: null, waterMl: 0, waterDate: null, waterReminderEnabled: true, waterReminderMinutes: 60, nextWaterReminderAt: null, waterReminderPending: false, soundChoice: 'notice' };
 const activities = [
   ['01', '走到窗边，看向远处', '让眼睛和颈部一起离开屏幕', '60 秒'],
   ['02', '肩膀绕环 10 次', '放松肩颈，动作缓慢即可', '45 秒'],
@@ -24,13 +24,36 @@ const WATER_INTERVALS = [1, 30, 45, 60, 90, 120];
 const REMINDER_REPEAT_DELAY = 60 * 1000;
 const NOTICE_VOLUME = 0.6;
 const NOTICE_VOLUME_LOUDER = 1;
-const noticeSound = new Audio('notice.mp3');
+const SNOOZE_LIMIT = 1;
+const soundSettingsKey = 'notice-sound-settings';
+const SOUND_DB_NAME = 'notice-sounds';
+const SOUND_DB_STORE = 'audio';
+const CUSTOM_SOUND_ID = 'custom-audio';
+const SOUND_OPTIONS = {
+  notice: { label: '默认语音', src: 'notice.mp3' },
+  smile: { label: '爱音唐笑', src: '爱音唐笑.mp3' },
+  cry: { label: '爱音唐哭', src: '爱音唐哭.mp3' },
+  custom: { label: '自定义音频', src: null }
+};
+const noticeSound = new Audio();
 noticeSound.preload = 'auto';
+let activeSoundSrc = null;
+let customSoundUrl = null;
+let customSoundName = '';
+let soundPersistSupported = true;
 let breakRepeatTimer = null;
 let waterRepeatTimer = null;
 
-function playNoticeSound(louder = false) {
-  if (!$('soundToggle').checked) return;
+function getSoundSrc() {
+  if (state.soundChoice === 'custom') return customSoundUrl || SOUND_OPTIONS.notice.src;
+  return SOUND_OPTIONS[state.soundChoice]?.src || SOUND_OPTIONS.notice.src;
+}
+
+function playNoticeSound(louder = false, force = false) {
+  if (!force && !$('soundToggle').checked) return;
+  const src = getSoundSrc();
+  if (!src) return;
+  if (activeSoundSrc !== src) { activeSoundSrc = src; noticeSound.src = src; }
   noticeSound.pause();
   noticeSound.currentTime = 0;
   noticeSound.volume = louder ? NOTICE_VOLUME_LOUDER : NOTICE_VOLUME;
@@ -38,12 +61,80 @@ function playNoticeSound(louder = false) {
   if (playback?.catch) playback.catch(() => {});
 }
 
+function openSoundDb() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) { reject(new Error('IndexedDB unavailable')); return; }
+    const request = indexedDB.open(SOUND_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(SOUND_DB_STORE)) db.createObjectStore(SOUND_DB_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function saveCustomSound(blob, name) {
+  return openSoundDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(SOUND_DB_STORE, 'readwrite');
+    tx.objectStore(SOUND_DB_STORE).put({ blob, name }, CUSTOM_SOUND_ID);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+
+function loadCustomSound() {
+  return openSoundDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(SOUND_DB_STORE, 'readonly');
+    const request = tx.objectStore(SOUND_DB_STORE).get(CUSTOM_SOUND_ID);
+    request.onsuccess = () => { db.close(); resolve(request.result || null); };
+    request.onerror = () => { db.close(); reject(request.error); };
+  }));
+}
+
+function applyCustomSound(blob, name) {
+  if (customSoundUrl) URL.revokeObjectURL(customSoundUrl);
+  customSoundUrl = URL.createObjectURL(blob);
+  customSoundName = name || '自定义音频';
+  activeSoundSrc = null;
+}
+
+function renderCustomSoundName() {
+  if (state.soundChoice !== 'custom') return;
+  $('customSoundName').textContent = customSoundName || '未选择文件（将使用默认语音）';
+}
+
+function updateSoundChoiceUI() {
+  $('customSoundRow').hidden = state.soundChoice !== 'custom';
+  $('soundChoice').value = state.soundChoice;
+  renderCustomSoundName();
+}
+
+function persistSoundSettings() {
+  localStorage.setItem(soundSettingsKey, JSON.stringify({ choice: state.soundChoice }));
+}
+
+function loadSoundSettings() {
+  const saved = readStoredJson(soundSettingsKey, {});
+  state.soundChoice = SOUND_OPTIONS[saved.choice] ? saved.choice : 'notice';
+  loadCustomSound()
+    .then((record) => { if (record?.blob) applyCustomSound(record.blob, record.name); })
+    .catch(() => { soundPersistSupported = false; })
+    .finally(() => {
+      if (state.soundChoice === 'custom' && !customSoundUrl) {
+        state.soundChoice = 'notice';
+        persistSoundSettings();
+      }
+      updateSoundChoiceUI();
+    });
+}
+
 function loadProgress() { const saved = JSON.parse(localStorage.getItem(storageKey) || '{}'); if (saved.date === new Date().toDateString()) state.completed = saved.completed || 0; }
 function persistProgress() { localStorage.setItem(storageKey, JSON.stringify({date:new Date().toDateString(), completed:state.completed})); }
 function persistTimer() {
   localStorage.setItem(timerStorageKey, JSON.stringify({
     mode: state.mode, duration: state.duration, remaining: state.remaining,
-    endAt: state.endAt, snoozes: state.snoozes
+    endAt: state.endAt
   }));
 }
 function updateDashboard() {
@@ -66,13 +157,13 @@ function scheduleBreakRepeat() {
     scheduleBreakRepeat();
   }, REMINDER_REPEAT_DELAY);
 }
-function startBreak() { clearInterval(state.interval); localStorage.removeItem(timerStorageKey); state.mode = 'break'; state.endAt = null; state.remaining = Number($('breakDuration').value) * 60; const activity = activities[Math.floor(Math.random() * activities.length)]; $('breakTitle').textContent = activity[1]; $('breakInstruction').textContent = activity[2]; $('breakCountdown').textContent = fmt(state.remaining); $('breakDialog').showModal(); playNoticeSound(); scheduleBreakRepeat(); navigator.vibrate?.([180, 80, 180]); if (Notification.permission === 'granted') new Notification('该起来活动了', { body:`试试：${activity[1]}` }); state.interval = setInterval(() => { state.remaining--; $('breakCountdown').textContent = fmt(Math.max(0,state.remaining)); if (state.remaining <= 0) clearInterval(state.interval); }, 1000); }
+function startBreak() { clearInterval(state.interval); localStorage.removeItem(timerStorageKey); state.mode = 'break'; state.endAt = null; state.snoozes = SNOOZE_LIMIT; $('snoozeCount').textContent = `(剩 ${SNOOZE_LIMIT} 次)`; state.remaining = Number($('breakDuration').value) * 60; const activity = activities[Math.floor(Math.random() * activities.length)]; $('breakTitle').textContent = activity[1]; $('breakInstruction').textContent = activity[2]; $('breakCountdown').textContent = fmt(state.remaining); $('breakDialog').showModal(); playNoticeSound(); scheduleBreakRepeat(); navigator.vibrate?.([180, 80, 180]); if (Notification.permission === 'granted') new Notification('该起来活动了', { body:`试试：${activity[1]}` }); state.interval = setInterval(() => { state.remaining--; $('breakCountdown').textContent = fmt(Math.max(0,state.remaining)); if (state.remaining <= 0) clearInterval(state.interval); }, 1000); }
 function completeBreak() { clearInterval(state.interval); clearTimeout(breakRepeatTimer); $('breakDialog').close(); state.completed++; persistProgress(); resetTimer(); beginTimer(); $('suggestionTitle').textContent = state.completed >= state.goal ? '今天的目标完成了' : '做得好，准备下一轮'; $('suggestionText').textContent = state.completed >= state.goal ? '保持轻松节奏，身体会记得这份照顾。' : '回到工作前，先喝一口水，再开始。'; updateDashboard(); }
 function resetTimer() { clearInterval(state.interval); localStorage.removeItem(timerStorageKey); state.duration = Number($('workDuration').value) * 60; state.remaining = state.duration; state.endAt = null; state.mode = 'idle'; $('mainTimerButton').textContent = '开始这一轮'; $('sessionLabel').textContent = '本轮专注'; $('timerMessage').textContent = '距离下一次活动'; updateDashboard(); }
 function restoreTimer() {
   const saved = JSON.parse(localStorage.getItem(timerStorageKey) || 'null');
   if (!saved || !['working', 'paused'].includes(saved.mode)) return;
-  state.mode = saved.mode; state.duration = saved.duration; state.remaining = saved.remaining; state.endAt = saved.endAt; state.snoozes = saved.snoozes ?? 1;
+  state.mode = saved.mode; state.duration = saved.duration; state.remaining = saved.remaining; state.endAt = saved.endAt;
   $('workDuration').value = String(state.duration / 60);
   if (state.mode === 'working') {
     state.remaining = Math.max(0, Math.ceil((state.endAt - Date.now()) / 1000));
@@ -208,7 +299,26 @@ $('toastDrinkButton').addEventListener('click', () => { drinkWater(); hideWaterT
 $('toastCloseButton').addEventListener('click', () => { hideWaterToast(); restartWaterReminderCountdown(); });
 $('waterReminderToggle').addEventListener('change', (e) => { state.waterReminderEnabled = e.target.checked; persistWaterSettings(); restartWaterReminderCountdown(); if (!state.waterReminderEnabled) hideWaterToast(); });
 $('waterReminderInterval').addEventListener('change', (e) => { state.waterReminderMinutes = Number(e.target.value); persistWaterSettings(); restartWaterReminderCountdown(); });
-loadProgress(); loadWater(); loadWaterSettings(); renderActivities(); updateDashboard(); updateWater(); restoreTimer();
+$('soundChoice').addEventListener('change', (e) => { state.soundChoice = SOUND_OPTIONS[e.target.value] ? e.target.value : 'notice'; persistSoundSettings(); updateSoundChoiceUI(); });
+$('soundPreviewButton').addEventListener('click', () => {
+  if (state.soundChoice === 'custom' && !customSoundUrl) { $('customSoundName').textContent = '请先选择自定义音频文件'; return; }
+  playNoticeSound(false, true);
+});
+$('customSoundButton').addEventListener('click', () => $('customSoundInput').click());
+$('customSoundInput').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!file.type.startsWith('audio/')) { $('customSoundName').textContent = '请选择音频文件（mp3、wav 等）'; return; }
+  try { if (soundPersistSupported) await saveCustomSound(file, file.name); }
+  catch { soundPersistSupported = false; }
+  applyCustomSound(file, file.name);
+  state.soundChoice = 'custom';
+  persistSoundSettings();
+  updateSoundChoiceUI();
+  playNoticeSound(false, true);
+});
+loadProgress(); loadWater(); loadWaterSettings(); loadSoundSettings(); renderActivities(); updateDashboard(); updateWater(); restoreTimer();
 loadWaterReminderSchedule();
 if (!state.waterReminderEnabled || state.waterMl >= WATER_GOAL_ML) { state.nextWaterReminderAt = null; persistWaterReminderSchedule(); updateWaterReminderStatus(); }
 else if (state.nextWaterReminderAt == null) restartWaterReminderCountdown();
